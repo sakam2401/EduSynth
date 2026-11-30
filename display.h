@@ -47,7 +47,7 @@ typedef struct {
 } display_t;
 
 static display_t displays[2] = {
-	{ .spi = spi0, .cs = TFT_0_CS, .rs = TFT_0_RS, .reset = TFT_0_RESET, .dma_chan = -1, .render = draw_waveform_band },
+	{ .spi = spi0, .cs = TFT_0_CS, .rs = TFT_0_RS, .reset = TFT_0_RESET, .dma_chan = -1, .render = draw_adsr_band },
 	{ .spi = spi1, .cs = TFT_1_CS, .rs = TFT_1_RS, .reset = TFT_1_RESET, .dma_chan = -1, .render = draw_adsr_band },
 };
 
@@ -257,20 +257,60 @@ static void draw_waveform_band(uint8_t * buf, int y0, int h, const int * setting
 	}
 }
 
-// Placeholder: draws a + (3 pixels thick)
-static void draw_adsr_band(uint8_t * buf, int y0, int h, const int * settings) {
-	band_clear(buf, h, COLOR_BLACK);
-	for (int r = 0; r < h; r++) {
-		int y = y0 + r;
-		if (abs(y - DISPLAY_HEIGHT / 2) <= 1) {
-			// Horizontal bar: fill the whole row
-			for (int x = 0; x < DISPLAY_WIDTH; x++) band_put(buf, x, r, COLOR_WHITE);
-		} else {
-			// Vertical bar: three columns in every row
-			for (int ox = -1; ox <= 1; ox++)
-				band_put(buf, DISPLAY_WIDTH / 2 + ox, r, COLOR_WHITE);
-		}
-	}
+#define COLOR_GRAY 0x4208
+#define ADSR_MARGIN  4
+#define ADSR_MIN_W   4     // segment width at a setting of 0
+#define ADSR_MAX_W   58    // segment width at a setting of 4095 (4 * 58 + margin fits in 240)
+#define ADSR_Y_PEAK  40    // top of attack
+#define ADSR_Y_SUS   136   // fixed sustain level
+#define ADSR_Y_BASE  280   // zero level
+
+static inline int adsr_seg_w(int v) {
+	if (v < 0) v = 0;
+	else if (v > 4095) v = 4095;
+	return ADSR_MIN_W + v * (ADSR_MAX_W - ADSR_MIN_W) / 4095;
 }
 
+static inline int adsr_lerp(int x, int xa, int xb, int ya, int yb) {
+	if (xb <= xa) return yb;
+	return ya + (yb - ya) * (x - xa) / (xb - xa);
+}
+
+// Envelope height (screen y) at column x, given the 5 segment breakpoints
+static inline int adsr_y_at(int x, const int *bp) {
+	if (x <= bp[0] || x >= bp[4]) return ADSR_Y_BASE;
+	if (x < bp[1]) return adsr_lerp(x, bp[0], bp[1], ADSR_Y_BASE, ADSR_Y_PEAK); // attack
+	if (x < bp[2]) return adsr_lerp(x, bp[1], bp[2], ADSR_Y_PEAK, ADSR_Y_SUS);  // decay
+	if (x < bp[3]) return ADSR_Y_SUS;                                            // sustain
+	return adsr_lerp(x, bp[3], bp[4], ADSR_Y_SUS, ADSR_Y_BASE);                 // release
+}
+
+static void draw_adsr_band(uint8_t *buf, int y0, int h, const int *settings) {
+	band_clear(buf, h, COLOR_BLACK);
+
+	// Segment boundaries: settings[0..3] = A, D, S, R
+	int bp[5];
+	bp[0] = ADSR_MARGIN;
+	for (int i = 0; i < 4; i++) bp[i + 1] = bp[i] + adsr_seg_w(settings[i]);
+
+	// Dashed gray markers at each segment boundary
+	for (int r = 0; r < h; r++) {
+		int y = y0 + r;
+		if (y < ADSR_Y_PEAK || y > ADSR_Y_BASE || (y & 2)) continue;
+		for (int i = 0; i < 5; i++) band_put(buf, bp[i], r, COLOR_GRAY);
+	}
+
+	// Envelope line: in each column, light the span between this column's
+	// height and the next one's so steep segments stay connected. Pad by 1px for thickness.
+	int ya = adsr_y_at(0, bp);
+	for (int x = 0; x < DISPLAY_WIDTH; x++) {
+		int yb = adsr_y_at(x + 1, bp);
+		int lo = (ya < yb ? ya : yb) - 1 - y0;
+		int hi = (ya > yb ? ya : yb) + 1 - y0;
+		if (lo < 0) lo = 0;
+		if (hi > h - 1) hi = h - 1;
+		for (int r = lo; r <= hi; r++) band_put(buf, x, r, COLOR_WHITE);
+		ya = yb;
+	}
+}
 #endif

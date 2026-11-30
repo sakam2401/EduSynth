@@ -99,7 +99,7 @@ int setup_pins(void){
 	gpio_set_dir(TFT_0_RESET, GPIO_OUT);
 	gpio_set_function(TFT_0_MOSI, GPIO_FUNC_SPI);
 	gpio_set_function(TFT_0_SCK, GPIO_FUNC_SPI);
-	spi_init(spi0, 40 * 1000 * 1000); // 40MHz
+	spi_init(spi0, 10 * 1000 * 1000); // 10MHz to start; apparently 40MHz is outside the current display's limit
 	
 	gpio_set_dir(TFT_1_CS, GPIO_OUT);
 	gpio_set_dir(TFT_1_RS, GPIO_OUT);
@@ -126,7 +126,7 @@ int setup_pins(void){
 	gpio_set_dir(DAC_SEL_1, GPIO_OUT);
 	gpio_set_dir(DAC_SEL_2, GPIO_OUT);
 	gpio_set_dir(DAC_ENABLE, GPIO_OUT);
-	i2c_init(DAC_I2C, 100 * 1000); //TODO: How fast does this need to be? May need to change pull-up depending on this speed
+	i2c_init(DAC_I2C, 10 * 1000); //TODO: How fast does this need to be? May need to change pull-up depending on this speed
 	gpio_set_function(DAC_SDA, GPIO_FUNC_I2C);
 	gpio_set_function(DAC_SCL, GPIO_FUNC_I2C);
 	// Pull-ups unnecessary, external pull-ups at destination
