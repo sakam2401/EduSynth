@@ -31,12 +31,14 @@ static bool btn_held[NUM_BTNS];
 static uint8_t btn_count[NUM_BTNS];
 
 // version 2 implementation
-static const int octave_shift[3] = {-12, 0, 24}; // semitone shift for OCT-1, default, OCT+1 (index = octave + 1)
+static const int octave_shift[] = {-12, 0, 24, 36, 48}; // for 40Hz <-> 10kHz stretch
+#define OCTAVE_MIN (-1)
+#define OCTAVE_MAX (OCTAVE_MIN + (int)(sizeof(octave_shift) / sizeof(octave_shift[0])) - 1)
 
 static int wave = WAVE_NONE;
 static bool vca_gate = false; // false = ENV mode ; true = GATE mode (we boot with ENV mode EN)
 static float gate_level = 0.0f;
-static int octave = 0; // -1, 0 or +1
+static int octave = 0; // -1 ... + 3 ================== -1, 0 or +1 // from version 1
 static int num_held = 0;
 static uint8_t held[MAX_HELD]; // held notes, most recent last
 static uint32_t tick_ms = 0;
@@ -86,8 +88,12 @@ static void update_pitch(void) {
 static void remove_note(uint8_t note) {
 	for (int i = 0; i < num_held; i++) {
 		if (held[i] == note) {
-			for (int j = i; j < num_held - 1; j++) held[j] = held[j + 1];
+
+			for (int j = i; j < num_held - 1; j++) {
+				held[j] = held[j + 1];
+			}
 			num_held--;
+
 			return;
 		}
 	}
@@ -179,17 +185,26 @@ static void handle_buttons(void){
 	}
 
 	// UP / DOWN pressed: octave up / down, held note follows right away
-	if (up && !up_prev && octave < 1) {
+	if (up && !up_prev && octave < OCTAVE_MAX) {
 		octave++;
 		update_pitch();
 	}
-	if (down && !down_prev && octave > -1) {
+	if (down && !down_prev && octave > OCTAVE_MIN) {
 		octave--;
 		update_pitch();
 	}
 
 	// for testing: repurpose D2 as octave LED: off = default, on = OCT+1, blinking = OCT-1
-	gpio_put(DEBUG_3, octave > 0 || (octave < 0 && (tick_ms & 256)));
+	bool oct_led;
+	switch (octave) {
+		case -1: oct_led = (tick_ms & 256) != 0; break;
+		case 1: oct_led = true; break;
+		case 2: oct_led = (tick_ms & 64) != 0; break;
+		case 3: oct_led = (tick_ms & 32) != 0; break;
+		default: oct_led = false; break;
+	}
+
+	gpio_put(DEBUG_3, oct_led);
 	gpio_put(DEBUG_0, num_held > 0);
 
 	toggle_prev = toggle;
@@ -264,7 +279,7 @@ int main(void) {
 
 	// blink an LED code
 	// end of blink LED code
-	
+
 	int error = setup();
 	if (error) {
 		return error;
