@@ -19,9 +19,10 @@
 #define TFT_1_RS 13
 #define MOTOR_PWM_POS 14
 #define MOTOR_PWM_NEG 15
-#define MOTOR_SEL_0 16
+#define MOTOR_SEL_0 18
 #define MOTOR_SEL_1 17
-#define MOTOR_SEL_2 18
+#define MOTOR_SEL_2 16
+#define MOTOR_SEL_3 2
 #define MOTOR_ENABLE 19
 #define RAMP_SEL 20
 #define DEBUG_0 21
@@ -50,7 +51,7 @@
 #define ANALOG_SEL_1 45
 #define ANALOG_SEL_0 46
 #define ANALOG_CONTROL_IN 47
-
+#define SCOPE 40
 
 // IRQ priorities (lower number = higher priority)
 // TODO: Consider swapping if the display has issues
@@ -76,10 +77,11 @@ static void midi_uart_irq(void);
 int setup_pins(void){
 	// Call gpio_init for all the pins listed above
 	for (int i = 1; i < 40; i++){
-		if (i != 2 && i != 8 && i != 38) gpio_init(i);
+		if (i != 8 && i != 38) gpio_init(i);
 	}
 	for (int i = 42; i < 47; i++) gpio_init(i);
 	adc_gpio_init(47);
+	adc_gpio_init(40);
 
 	// MIDI_IN
 	// UART in, no TX (but PCB has TX just in case)
@@ -101,14 +103,14 @@ int setup_pins(void){
 	gpio_set_dir(TFT_0_RESET, GPIO_OUT);
 	gpio_set_function(TFT_0_MOSI, GPIO_FUNC_SPI);
 	gpio_set_function(TFT_0_SCK, GPIO_FUNC_SPI);
-	spi_init(spi0, 40 * 1000 * 1000); // 40MHz
+	spi_init(spi0, 40 * 1000 * 1000); // 5.1, S5.1: 40MHz
 	
 	gpio_set_dir(TFT_1_CS, GPIO_OUT);
 	gpio_set_dir(TFT_1_RS, GPIO_OUT);
 	gpio_set_dir(TFT_1_RESET, GPIO_OUT);
 	gpio_set_function(TFT_1_MOSI, GPIO_FUNC_SPI);
 	gpio_set_function(TFT_1_SCK, GPIO_FUNC_SPI);
-	spi_init(spi1, 40 * 1000 * 1000); // 40MHz
+	spi_init(spi1, 40 * 1000 * 1000); // 5.1, S5.1: 40MHz
 
 	// Motor pins
 	// Two PWM pins, four GPIO_OUT pins
@@ -118,6 +120,7 @@ int setup_pins(void){
 	gpio_set_dir(MOTOR_SEL_0, GPIO_OUT);
 	gpio_set_dir(MOTOR_SEL_1, GPIO_OUT);
 	gpio_set_dir(MOTOR_SEL_2, GPIO_OUT);
+	gpio_set_dir(MOTOR_SEL_3, GPIO_OUT);
 	gpio_set_dir(MOTOR_ENABLE, GPIO_OUT);
 	gpio_set_function(MOTOR_PWM_POS, GPIO_FUNC_PWM);
 	gpio_set_function(MOTOR_PWM_NEG, GPIO_FUNC_PWM);
@@ -128,7 +131,7 @@ int setup_pins(void){
 	gpio_set_dir(DAC_SEL_1, GPIO_OUT);
 	gpio_set_dir(DAC_SEL_2, GPIO_OUT);
 	gpio_set_dir(DAC_ENABLE, GPIO_OUT);
-	i2c_init(DAC_I2C, 100 * 1000); //TODO: How fast does this need to be? May need to change pull-up depending on this speed
+	i2c_init(DAC_I2C, 100 * 1000); 
 	gpio_set_function(DAC_SDA, GPIO_FUNC_I2C);
 	gpio_set_function(DAC_SCL, GPIO_FUNC_I2C);
 	// Pull-ups unnecessary, external pull-ups at destination
